@@ -1,3 +1,3 @@
+ofxFPSControls
 ofxGui
 ofxShadertoy
-ofxFPSControls

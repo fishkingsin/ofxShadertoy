@@ -65,7 +65,7 @@ public:
     virtual bool makeBufferB(std::string const &text, ofTexture& outTexture);
     virtual bool makeBufferC(std::string const &text, ofTexture& outTexture);
     virtual bool makeBufferD(std::string const &text, ofTexture& outTexture);
-    
+	virtual void setupAdditionalShaderUniforms(ofShader const & bufShader, Buffer buffer) {};
     virtual bool makeKeyboardTexture(ofTexture& outTexture);
 
     static ofTexture createGrayNoise(size_t size);

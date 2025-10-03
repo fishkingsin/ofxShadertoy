@@ -25,7 +25,7 @@ bool ofxShadertoy::makeShader(std::string const & textBuffer, ofShader & outShad
         string(
             "#version 330\n"
             "precision mediump float;\n"
-            "vec4 texture2D(sampler2D tex, vec2 coords) { return texture(tex, coords.xy); }\n"
+            "vec4 texture2D(sampler2DRect tex, vec2 coords) { return texture(tex, coords.xy); }\n"
             "vec4 texture2DCube(samplerCube tex, vec3 coords) { return texture(tex, coords); }\n"
             "uniform vec3       iResolution;\n"
             "uniform float      iGlobalTime;\n"
@@ -38,10 +38,10 @@ bool ofxShadertoy::makeShader(std::string const & textBuffer, ofShader & outShad
             "uniform vec3       iChannelResolution[4];\n"
             "uniform mat4       tCameraMatrix;\n"
             "uniform float      xOutputAlpha;\n"
-            "uniform sampler2D  iChannel0;\n"
-            "uniform sampler2D  iChannel1;\n"
-            "uniform sampler2D  iChannel2;\n"
-            "uniform sampler2D  iChannel3;\n")+
+            "uniform sampler2DRect  iChannel0;\n"
+            "uniform sampler2DRect  iChannel1;\n"
+            "uniform sampler2DRect  iChannel2;\n"
+            "uniform sampler2DRect  iChannel3;\n")+
         textBuffer+
         string("\nout vec4 FragColor;"
             "void main( void ) {"
@@ -87,7 +87,7 @@ bool ofxShadertoy::makeSoundShader(std::string const & textBuffer, ofShader & ou
         string(
             "#version 330\n"
             "precision mediump float;\n"
-            "vec4 texture2D(sampler2D tex, vec2 coords) { return texture(tex, coords.xy); }\n"
+            "vec4 texture2D(sampler2DRect tex, vec2 coords) { return texture(tex, coords.xy); }\n"
             "vec4 texture2DCube(samplerCube tex, vec3 coords) { return texture(tex, coords); }\n"
             "uniform vec3       iResolution;\n"
             "uniform float      iGlobalTime;\n"
@@ -99,10 +99,10 @@ bool ofxShadertoy::makeSoundShader(std::string const & textBuffer, ofShader & ou
             "uniform float      iSampleRate;\n"
             "uniform vec3       iChannelResolution[4];\n"
             "uniform mat4       tCameraMatrix;\n"
-            "uniform sampler2D  iChannel0;\n"
-            "uniform sampler2D  iChannel1;\n"
-            "uniform sampler2D  iChannel2;\n"
-            "uniform sampler2D  iChannel3;\n") +
+            "uniform sampler2DRect  iChannel0;\n"
+            "uniform sampler2DRect  iChannel1;\n"
+            "uniform sampler2DRect  iChannel2;\n"
+            "uniform sampler2DRect  iChannel3;\n") +
         textBuffer +
         string("\nout vec4 FragColor;"
             "void main( void ) {"
@@ -139,6 +139,7 @@ void ofxShadertoy::onKeyEvent(ofKeyEventArgs & ev) {
 void ofxShadertoy::setupShaderUniforms(ofShader const & bufShader, Buffer buffer) {
     bufShader.setUniform1f("iGlobalTime", globalTime);
     bufShader.setUniform1f("iTime", globalTime);
+	bufShader.setUniform1f("iFrame", ofGetFrameNum());
     bufShader.setUniform4f("iMouse", mousepos.x, mousepos.y, ofGetMousePressed()?1:0, 0);
     bufShader.setUniform3f("iResolution", dimensions.x, dimensions.y, 4.0f);
     bufShader.setUniform4f("iDate", ofGetYear(), ofGetMonth(), ofGetDay(), ((ofGetHours()*60+ofGetMinutes())*60)+ofGetSeconds());
@@ -152,6 +153,7 @@ void ofxShadertoy::setupShaderUniforms(ofShader const & bufShader, Buffer buffer
     if(channels[(size_t)buffer][0].isAllocated()) {
         channels[(size_t)buffer][0].bind();
     }
+	
     bufShader.setUniformTexture("iChannel0", channels[(size_t)buffer][0], 1);
     bufShader.setUniformTexture("iChannel1", channels[(size_t)buffer][1], 2);
     bufShader.setUniformTexture("iChannel2", channels[(size_t)buffer][2], 3);
@@ -167,7 +169,7 @@ void ofxShadertoy::applyBuffer(ofShader const & bufShader, Buffer buffer, ofFbo 
     bufShader.begin();
 
     setupShaderUniforms(bufShader, buffer);
-
+	setupAdditionalShaderUniforms(bufShader, buffer);
     ofDrawRectangle(0, 0, dimensions.x, dimensions.y);
 
     bufShader.end();
@@ -177,7 +179,7 @@ void ofxShadertoy::applyBuffer(ofShader const & bufShader, Buffer buffer, ofFbo 
 ofxShadertoy::ofxShadertoy():globalTime(0),advanceTime(true),camera(NULL),dimensions(640.f, 480.f) {
     for (size_t buf = 0; buf < 6; buf++) {
         for (size_t chan = 0; chan < 4; chan++) {
-            channels[buf][chan].allocate(1, 1, GL_RGBA);
+            channels[buf][chan].allocate(1, 1, GL_RGBA32F_ARB);
         }
     }
     ofAddListener(ofEvents().update, this, &ofxShadertoy::update);
@@ -283,7 +285,7 @@ void ofxShadertoy::setTexture(int index, const ofTexture& tex, Buffer buffer) {
 
 void ofxShadertoy::setTexture(int index, ofFbo const & tex, Buffer buffer) {
     if (index > 4 || index < 0) return;
-    channels[(size_t)buffer][index] = tex.getTextureReference(0);
+    channels[(size_t)buffer][index] = tex.getTexture();;
 }
 
 void ofxShadertoy::setTexture(int index, Buffer sourceBuffer, Buffer destBuffer) {
@@ -308,13 +310,13 @@ void ofxShadertoy::setTexture(int index, Buffer sourceBuffer, Buffer destBuffer)
 
 bool ofxShadertoy::makeBufferA(std::string const & text, ofTexture & outTexture) {
     if (!text.empty() && makeShader(text, bufAShader)) {
-        bufAFbo.allocate(dimensions.x, dimensions.y);
-        outTexture = bufAFbo.getTextureReference(0);
+        bufAFbo.allocate(dimensions.x, dimensions.y, GL_RGBA32F_ARB);
+        outTexture = bufAFbo.getTexture();;
         return true;
     }
     else {
         if (bufAFbo.isAllocated()) {
-            bufAFbo.destroy();
+            bufAFbo.clear();
         }
     }
     return false;
@@ -322,13 +324,13 @@ bool ofxShadertoy::makeBufferA(std::string const & text, ofTexture & outTexture)
 
 bool ofxShadertoy::makeBufferB(std::string const & text, ofTexture & outTexture) {
     if (!text.empty() && makeShader(text, bufBShader)) {
-        bufBFbo.allocate(dimensions.x, dimensions.y);
-        outTexture = bufBFbo.getTextureReference(0);
+        bufBFbo.allocate(dimensions.x, dimensions.y, GL_RGBA32F_ARB);
+        outTexture = bufBFbo.getTexture();;
         return true;
     }
     else {
         if (bufBFbo.isAllocated()) {
-            bufBFbo.destroy();
+            bufBFbo.clear();
         }
     }
     return false;
@@ -336,27 +338,27 @@ bool ofxShadertoy::makeBufferB(std::string const & text, ofTexture & outTexture)
 
 bool ofxShadertoy::makeBufferC(std::string const & text, ofTexture & outTexture) {
     if (!text.empty() && makeShader(text, bufCShader)) {
-        bufCFbo.allocate(dimensions.x, dimensions.y);
-        outTexture = bufCFbo.getTextureReference(0);
+        bufCFbo.allocate(dimensions.x, dimensions.y, GL_RGBA32F_ARB);
+        outTexture = bufCFbo.getTexture();;
         return true;
     }
     else {
         if (bufCFbo.isAllocated()) {
-            bufCFbo.destroy();
+            bufCFbo.clear();
         }
     }
     return false;
 }
 
 bool ofxShadertoy::makeBufferD(std::string const & text, ofTexture & outTexture) {
-    if (!text.empty() && makeShader(text, bufAShader)) {
-        bufDFbo.allocate(dimensions.x, dimensions.y);
-        outTexture = bufDFbo.getTextureReference(0);
+    if (!text.empty() && makeShader(text, bufDShader)) {
+        bufDFbo.allocate(dimensions.x, dimensions.y, GL_RGBA32F_ARB);
+        outTexture = bufDFbo.getTexture();;
         return true;
     }
     else {
         if (bufDFbo.isAllocated()) {
-            bufDFbo.destroy();
+            bufDFbo.clear();
         }
     }
     return false;
@@ -382,7 +384,7 @@ ofTexture ofxShadertoy::createGrayNoise(size_t size) {
             noisePixels[(x + size * y)] = ofNoise(x, y);
         }
     }
-    tex.allocate(noisePixels);
+    tex.allocate(noisePixels, GL_RGBA32F_ARB);
     return tex;
 }
 
@@ -410,7 +412,7 @@ ofTexture ofxShadertoy::createRGBANoise(size_t size) {
             noisePixels[(x + size * y) * 4 + 3] = ofNoise(x+size, y+size);
         }
     }
-    tex.allocate(noisePixels);
+    tex.allocate(noisePixels, GL_RGBA32F_ARB);
     return tex;
 }
 
