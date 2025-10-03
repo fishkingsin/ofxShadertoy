@@ -241,6 +241,7 @@ void ofxShadertoy::begin() {
     // set the main image shader
     mainShader.begin();
     setupShaderUniforms(mainShader, Buffer::Image);
+	setupAdditionalShaderUniforms(mainShader, Buffer::Image);
 }
 
 void ofxShadertoy::end() const {
